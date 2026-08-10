@@ -15,6 +15,7 @@ workflows:
       - name: Prepare build environment
         script: |
           echo "Preparing build environment..."
+          git lfs pull
 
       - name: Build dynamic library
         script: |
@@ -30,14 +31,16 @@ workflows:
       - name: Build and sign IPA
         script: |
           echo "Building IPA..."
-          if [ -n "$IPOGO_IPA_URL" ]; then
+          if [ -f "input.ipa" ]; then
+            echo "Using input.ipa from repository..."
+          elif [ -n "$IPOGO_IPA_URL" ]; then
             echo "Downloading IPA from URL..."
             curl -L -o input.ipa "$IPOGO_IPA_URL"
           elif [ -n "$IPOGO_IPA_PATH" ] && [ -f "$IPOGO_IPA_PATH" ]; then
             echo "Using IPA from artifact path: $IPOGO_IPA_PATH"
             cp "$IPOGO_IPA_PATH" input.ipa
           else
-            echo "Error: No input IPA source specified. Set IPOGO_IPA_URL or IPOGO_IPA_PATH."
+            echo "Error: No input IPA source found. Ensure input.ipa is pushed via LFS or set IPOGO_IPA_URL."
             exit 1
           fi
 
