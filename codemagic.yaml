@@ -26,14 +26,25 @@ workflows:
           cp OverlayDylib_Improved.h OverlayDylib.h
           chmod +x build_dylib.sh
           ./build_dylib.sh
-          mv "$LM_OUTPUT_NAME" ../libOverlayDylib.dylib
+          
+          # Find any produced dylib and move it to project root
+          BUILT_DYLIB=$(find . -maxdepth 3 -name "*.dylib" | head -n 1)
+          if [ -n "$BUILT_DYLIB" ] && [ -f "$BUILT_DYLIB" ]; then
+            echo "Found compiled dylib at $BUILT_DYLIB"
+            cp "$BUILT_DYLIB" ../libOverlayDylib.dylib
+          elif [ -n "$LM_OUTPUT_NAME" ] && [ -f "$LM_OUTPUT_NAME" ]; then
+            cp "$LM_OUTPUT_NAME" ../libOverlayDylib.dylib
+          else
+            echo "Error: Dynamic library compilation failed to produce a .dylib file."
+            ls -la
+            exit 1
+          fi
           cd ..
 
       - name: Build unsigned IPA
         script: |
           echo "Building unsigned IPA..."
           
-          # Check for explicit filename, fallback to any detected IPA in repo
           if [ -f "ipogo-4.3.5.ipa" ]; then
             echo "Using ipogo-4.3.5.ipa from repository..."
             cp "ipogo-4.3.5.ipa" input.ipa
@@ -47,24 +58,19 @@ workflows:
             elif [ -n "$IPOGO_IPA_URL" ]; then
               echo "Downloading IPA from URL..."
               curl -L -o input.ipa "$IPOGO_IPA_URL"
-            elif [ -n "$IPOGO_IPA_PATH" ] && [ -f "$IPOGO_IPA_PATH" ]; then
-              echo "Using IPA from artifact path: $IPOGO_IPA_PATH"
-              cp "$IPOGO_IPA_PATH" input.ipa
             else
               echo "Error: No input IPA source found in repository."
-              echo "Contents of working directory:"
-              ls -la
               exit 1
             fi
           fi
 
           if [ ! -f "libOverlayDylib.dylib" ]; then
-            echo "Error: libOverlayDylib.dylib not found. Did the dylib build fail?"
+            echo "Error: libOverlayDylib.dylib not found in root directory."
+            ls -la
             exit 1
           fi
 
           chmod +x build_ipa.sh
-          # Pass an empty string for CODESIGN_IDENTITY to skip signing
           ./build_ipa.sh input.ipa libOverlayDylib.dylib "$OUTPUT_IPA_NAME" "$BUNDLE_ID_SUFFIX" ""
           echo "IPA packaging completed."
 
