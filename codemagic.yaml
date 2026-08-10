@@ -15,6 +15,7 @@ workflows:
       - name: Prepare build environment
         script: |
           echo "Preparing build environment..."
+          git lfs install
           git lfs pull
 
       - name: Build dynamic library
@@ -31,7 +32,10 @@ workflows:
       - name: Build unsigned IPA
         script: |
           echo "Building unsigned IPA..."
-          if [ -f "input.ipa" ]; then
+          if [ -f "ipogo-4.3.5.ipa" ]; then
+            echo "Using ipogo-4.3.5.ipa from repository..."
+            cp "ipogo-4.3.5.ipa" input.ipa
+          elif [ -f "input.ipa" ]; then
             echo "Using input.ipa from repository..."
           elif [ -n "$IPOGO_IPA_URL" ]; then
             echo "Downloading IPA from URL..."
