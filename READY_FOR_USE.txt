@@ -1,0 +1,44 @@
+iPoGo Modification Framework - Windows User Notes
+====================================================
+
+IMPORTANT: This framework is designed for macOS environments due to dependencies on:
+- Xcode command line tools (for building the dylib)
+- Apple's codesign utility (for re-signing the IPA)
+- PlistBuddy (for modifying Info.plist)
+- insert_dylib or optool (for dylib injection)
+
+Since you don't have macOS, you cannot directly run the build scripts. However, you have:
+
+1. All source files needed:
+   - build_ipa.sh: The IPA modification script (macOS)
+   - OverlayDylib/: Complete Objective-C source for the dylib
+   - OverlayDylib/build_dylib.sh: Script to compile the dylib (macOS)
+   - README.md: Detailed documentation
+
+2. Your target IPA: E:\ipogo-4.3.5.ipa
+
+To use this framework, you will need access to a macOS system with:
+- Xcode installed (from the App Store)
+- Command line tools (xcode-select --install)
+- Optional: insert_dylib (https://github.com/Tyilo/insert_dylib) or optool
+
+Steps to proceed:
+1. Copy the entire iPoGoModFramework folder to a macOS machine
+2. On macOS:
+   a. Build the dylib: cd OverlayDylib && ./build_dylib.sh
+   b. Modify the IPA: ../build_ipa.sh /path/to/ipogo-4.3.5.ipa ./libOverlayDylib.dylib
+3. Install the resulting IPA using AltStore, SideStore, or similar
+
+Alternative approaches:
+- Look for pre-built dylib injection services (exercise caution)
+- Use a macOS virtual machine (though Apple's EULA restricts this to Apple hardware)
+- Seek help from someone with macOS development environment
+
+The framework provides:
+- Human-in-the-loop catch approval system
+- Session analytics HUD (XP/hour, Stardust, etc.)
+- Cooldown override controls
+- State machine for automation modules
+- Placeholders for game-specific hooking (to be implemented based on iPoGo's actual functions)
+
+For educational purposes only. Please respect the game's terms of service.

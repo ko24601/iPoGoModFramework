@@ -1,0 +1,80 @@
+# iPoGoModFramework .gitignore
+
+# Build artifacts
+*.ipa
+*.dylib
+*.app
+*.xcarchive
+*.xccheckout
+*.xcsourcecheck
+
+# Frameworks directory (will be populated during build)
+OverlayDylib/Frameworks/
+
+# Temporary and cache directories
+.build/
+.DS_Store
+Thumbs.db
+
+# Xcode
+DerivedData/
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+*.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+
+# CocoaPods
+Pods/
+
+# Fastlane
+fastlane/Report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# Code coverage
+*.gcda
+*.gcno
+*.gcov
+*.lcov
+coverage/
+.coverage!
+*.car
+
+# Logs and databases
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Package managers
+.npm/
+node_modules/
+yarn-error.log
+yarn.lock
+package-lock.json
+pnpm-lock.yaml
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# macOS
+.AppleDouble
+.LSOverride
+
+# Must not be committed but sometimes necessary
+# Keep these templates instead
+# .env.example
+# codemagic.yaml (this file itself should be committed)
+
+# iOS specific
+*.ipa
+*.dSYM
+*.dSYM/*
+!*.dSYM/Contents/Info.plist
+
+# Temporary build output from scripts
+workdir/
+output.ipa

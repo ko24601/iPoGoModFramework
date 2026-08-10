@@ -1,0 +1,133 @@
+# Codemagic configuration for building iPoGoModFramework
+# This workflow builds the dylib and IPA in a macOS environment
+
+workflows:
+  build-ipogo-mod:
+    name: Build iPoGoMod with Codemagic
+    max_build_timeout: 60
+    environment:
+      # Specify the Xcode version to use
+      xcode: latest
+      # You can set default values for variables here if desired, but
+      # it's better to set secrets in the Codemagic UI for security
+      vars:
+        # Default bundle ID suffix if not overridden
+        BUNDLE_ID_SUFFIX: "mod"
+        # Default output IPA name
+        OUTPUT_IPA_NAME: "iPoGoMod.ipa"
+    scripts:
+      # Install any additional tools if needed (e.g., insert_dylib or optool)
+      # For this example, we assume the build_ipa.sh script handles tool detection
+      - name: Prepare build environment
+        script: |
+          echo "Preparing build environment..."
+          # Ensure we have necessary tools (build_ipa.sh checks for insert_dylib/optool)
+          # You could install them here if desired, e.g.:
+          # brew install insert_dylib  # if using Homebrew
+
+      # Build the dylib
+      - name: Build dynamic library
+        script: |
+          echo "Building dylib..."
+          cd OverlayDylib
+          # Use the improved source files
+          cp OverlayDylib_Improved.m OverlayDylib.m
+          cp OverlayDylib_Improved.h OverlayDylib.h
+          ./build_dylib.sh
+          echo "Dylib built: $LM_OUTPUT_NAME"
+          # Move the dylib to the project root for easier access in next step
+          mv $LM_OUTPUT_NAME ../libOverlayDylib.dylib
+          cd ..
+
+      # Build the IPA
+      - name: Build and sign IPA
+        script: |
+          echo "Building IPA..."
+          # Ensure we have the input IPA available
+          # This example assumes you provide the IPA via a URL in IPOGO_IPA_URL
+          # and download it during the build. YOU MUST SECURELY HANDLE THIS STEP.
+          if [ -n "$IPOGO_IPA_URL" ]; then
+            echo "Downloading IPA from URL..."
+            curl -L -o input.ipa "$IPOGO_IPA_URL"
+          elif [ -n "$IPOGO_IPA_PATH" ] && [ -f "$IPOGO_IPA_PATH" ]; then
+            echo "Using IPA from artifact path: $IPOGO_IPA_PATH"
+            cp "$IPOGO_IPA_PATH" input.ipa
+          else
+            echo "Error: No input IPA source specified. Set IPOGO_IPA_URL or IPOGO_IPA_PATH."
+            exit 1
+          fi
+
+          # If we don't have the dylib from previous step (should exist)
+          if [ ! -f "libOverlayDylib.dylib" ]; then
+            echo "Error: libOverlayDylib.dylib not found. Did the dylib build fail?"
+            exit 1
+          fi
+
+          # Run the IPA build script
+          # Note: build_ipa.sh expects:
+          #   $1: input IPA
+          #   $2: dylib path
+          #   $3: output IPA name (optional)
+          #   $4: bundle ID suffix (optional)
+          #   $5: codesign identity (optional)
+          #
+          # We'll get the codesign identity from environment variables for security
+          #
+          # IMPORTANT: You must set up your Apple credentials in the Codemagic environment
+          # before this step. See the "Environment setup" section below for how to do that.
+          #
+          ./build_ipa.sh input.ipa libOverlayDylib.dylib "$OUTPUT_IPA_NAME" "$BUNDLE_ID_SUFFIX" "$CODESIGN_IDENTITY"
+
+          # If build_ipa.sh succeeds, the output IPA will be in the current directory
+          echo "IPA build completed."
+
+    # After scripts, we can publish artifacts
+    artifacts:
+      - "$OUTPUT_IPA_NAME": "./$OUTPUT_IPA_NAME"
+      # Optional: also publish build logs or dylib for debugging
+      - libOverlayDylib.dylib: "./libOverlayDylib.dylib"
+
+    # Publishing
+    publishing:
+      email:
+        recipients:
+          - YOUR_EMAIL@example.com  # Replace with your email or remove
+        notify:
+          success: true
+          failure: true
+      # You can add other publishing methods (GitHub releases, etc.) here
+
+# NOTE: This yaml does NOT include the steps to set up code signing credentials.
+# You MUST add steps before the "Build and sign IPA" script to:
+# 1. Decode and import your .p12 certificate into the macOS keychain
+# 2. Decode and install your .mobileprovision file
+#
+# Example steps to add BEFORE the Build and sign IPA script:
+#
+# - name: Install code signing credentials
+#   script: |
+#     # Create temporary directory for credentials
+#     mkdir -p ~/tmp/certs
+#
+#     # Decode and import certificate
+#     echo "$APPLE_CERTIFICATE" | base64 --decode > ~/tmp/certs/dist_cert.p12
+#     security create-keychain -p "" build.keychain
+#     security import ~/tmp/certs/dist_cert.p12 -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k build.keychain
+#     security list-keychain -d user -s build.keychain ~/Library/Keychains/login.keychain
+#     security default-keychain -s build.keychain
+#     security unlock-keychain -p "" build.keychain
+#     security set-key-partition-list -S apple-tool:,apple: -s -k "" build.keychain
+#
+#     # Install provisioning profile
+#     mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+#     echo "$APPLE_PROVISIONING_PROFILE" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/"$(uuidgen)".mobileprovision
+#
+# You would need to define the environment variables:
+#   APPLE_CERTIFICATE (base64 encoded .p12)
+#   APPLE_CERTIFICATE_PASSWORD
+#   APPLE_PROVISIONING_PROFILE (base64 encoded .mobileprovision)
+#   CODESIGN_IDENTITY (the identity string as it appears in keychain after import)
+#
+# For security, these should be set as encrypted environment variables in the Codemagic application UI.
+#
+# See: https://codemagic.io/yaml/basics/#environment-variables
