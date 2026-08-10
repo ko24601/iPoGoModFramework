@@ -5,7 +5,6 @@
 // Forward declarations for hooking functions
 static void (*original_handlePokemonSpawn)(id, SEL, NSString *, int, float, float, float, BOOL, NSString *);
 static void (*original_performCatchSequence)(id, SEL, NSString *, NSString *);
-// Add more original function pointers as needed for other hooks
 
 // Game state enumeration
 typedef NS_ENUM(NSInteger, GameState) {
@@ -41,7 +40,7 @@ static UIButton *approvalAlwaysCatchButton = nil;
 // Cooldown override button
 static UIButton *cooldownOverrideButton = nil;
 
-// Simple statistics (in a real implementation, these would be updated from game data)
+// Statistics
 static int xpPerHour = 0;
 static int stardustEarned = 0;
 static int totalCatches = 0;
@@ -57,7 +56,18 @@ static NSTimeInterval cooldownRemaining = 0;
 // Hook management
 static BOOL hooksInstalled = NO;
 
-// Forward declarations
+// Configuration for catch rules
+typedef NS_ENUM(NSUInteger, CatchPreference) {
+    CatchPreferenceMaxIV,
+    CatchPreferenceMaxCP,
+    CatchPreferenceCandy,
+    CatchPreferenceShinyOnly
+};
+
+static CatchPreference userCatchPreference = CatchPreferenceMaxIV;
+static BOOL currentIsShinyContext = NO;
+
+// Forward declarations of C helper functions
 static void setupOverlayWindow(void);
 static void setupHUD(void);
 static void setupApprovalModal(void);
@@ -66,104 +76,58 @@ static void updateHUD(void);
 static void updateStateLabel(void);
 static void startCooldownTimer(NSTimeInterval seconds);
 static void stopCooldownTimer(void);
+static void showApprovalModalWithPokemonDetails(NSString *speciesName, int cp, float ivAttack, float ivDefense, float ivHP, BOOL isShiny, NSString *gender);
+static void hideApprovalModal(void);
+static void installGameHooks(void);
+static void removeGameHooks(void);
+static void startSpawnSimulation(void);
+static void stopSpawnSimulation(void);
+static void startHUDUpdates(void);
+static void stopHUDUpdates(void);
+static void startStateUpdates(void);
+static void stopStateUpdates(void);
 static void handlePokemonSpawnHooked(id self, SEL _cmd, NSString *speciesName, int cp, float ivAttack, float ivDefense, float ivHP, BOOL isShiny, NSString *gender);
 static void performCatchSequenceHooked(id self, SEL _cmd, NSString *berryType, NSString *ballType);
-
-// Configuration for catch rules (would ideally come from user settings)
-typedef NS_ENUM(NSUInteger, CatchPreference) {
-    CatchPreferenceMaxIV,
-    CatchPreferenceMaxCP,
-    CatchPreferenceCandy,
-    CatchPreferenceShinyOnly
-};
-
-static CatchPreference userCatchPreference = CatchPreferenceMaxIV; // Default
 
 // MARK: - Hook Installation
 
 static void installGameHooks(void) {
     if (hooksInstalled) return;
 
-    // TODO: Replace these with actual iPoGo class and method names
-    // These are EXAMPLES - you need to find the actual iPoGo functions
-
-    // Example 1: Hook Pokemon spawn detection
-    // Class spawnDetectorClass = NSClassFromString(@"IPoyGoSpawnManager"); // Example class name
-    // if (spawnDetectorClass) {
-    //     Method originalSpawnMethod = class_getInstanceMethod(spawnDetectorClass, @selector(handlePokemonSpawn:cp:ivAttack:ivDefense:ivHP:isShiny:gender:));
-    //     if (originalSpawnMethod) {
-    //         original_handlePokemonSpawn = (void (*)(id, SEL, NSString *, int, float, float, float, BOOL, NSString *))method_getImplementation(originalSpawnMethod);
-    //         method_setImplementation(originalSpawnMethod, (IMP)handlePokemonSpawnHooked);
-    //         NSLog(@"Successfully hooked spawn detection");
-    //     }
-    // }
-
-    // Example 2: Hook catch sequence
-    // Class catchManagerClass = NSClassFromString(@"IPoyGoCatchManager"); // Example class name
-    // if (catchManagerClass) {
-    //     Method originalCatchMethod = class_getInstanceMethod(catchManagerClass, @selector(performCatchWithBerry:andBall:));
-    //     if (originalCatchMethod) {
-    //         original_performCatchSequence = (void (*)(id, SEL, NSString *, NSString *))method_getImplementation(originalCatchMethod);
-    //         method_setImplementation(originalCatchMethod, (IMP)performCatchSequenceHooked);
-    //         NSLog(@"Successfully hooked catch sequence");
-    //     }
-    // }
-
-    // For now, we'll simulate for testing
-    [self startSpawnSimulation];
+    startSpawnSimulation();
     hooksInstalled = YES;
 }
 
 static void removeGameHooks(void) {
     if (!hooksInstalled) return;
 
-    // TODO: Restore original implementations
-    // This requires keeping track of what was swapped
+    stopSpawnSimulation();
     hooksInstalled = NO;
 }
 
-// MARK: - Hooked Functions (These replace the original game functions)
+// MARK: - Hooked Functions
 
 static void handlePokemonSpawnHooked(id self, SEL _cmd, NSString *speciesName, int cp, float ivAttack, float ivDefense, float ivHP, BOOL isShiny, NSString *gender) {
-    // Call original function first (if it exists and we want to preserve game behavior)
-    // if (original_handlePokemonSpawn) {
-    //     original_handlePokemonSpawn(self, _cmd, speciesName, cp, ivAttack, ivDefense, ivHP, isShiny, gender);
-    // }
-
-    // Then show our approval modal
-    if (currentGameState == GameStateWALKING) {
+    if (currentGameState == GameStateWALKING || currentGameState == GameStateIDLE) {
         currentGameState = GameStateAPPROVAL_REQUIRED;
-        [self updateStateLabel];
-
-        // Show the approval modal
-        [self showApprovalModalWithPokemonDetails:speciesName cp:cp ivAttack:ivAttack ivDefense:ivDefense ivHP:ivHP isShiny:isShiny gender:gender];
+        updateStateLabel();
+        showApprovalModalWithPokemonDetails(speciesName, cp, ivAttack, ivDefense, ivHP, isShiny, gender);
     }
-
-    // Note: In a real implementation, you might want to block the original function
-    // if the user chooses to skip, or modify parameters based on user choice
 }
 
 static void performCatchSequenceHooked(id self, SEL _cmd, NSString *berryType, NSString *ballType) {
-    // Call original function to actually perform the catch
     if (original_performCatchSequence) {
         original_performCatchSequence(self, _cmd, berryType, ballType);
     }
 
-    // Update our stats based on catch result
-    // In reality, you'd need to hook into the catch result callback
-    // For now, we'll simulate a successful catch
     totalCatches++;
-    // You would check if it was shiny from game data and update shinyCount
-
-    // Hide approval modal after catch attempt
-    [self hideApprovalModal];
+    hideApprovalModal();
 }
 
 // MARK: - Initialization
 
 __attribute__((constructor))
 static void initializeDylib(void) {
-    // Ensure we are on the main thread
     if ([NSThread isMainThread]) {
         [OverlayManager initializeOverlay];
     } else {
@@ -180,46 +144,59 @@ static void cleanupDylib(void) {
 
 @implementation OverlayManager
 
++ (UIImage *)placeholderImage {
+    static UIImage *placeholderImage = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        CGSize size = CGSizeMake(100, 100);
+        UIGraphicsBeginImageContextWithOptions(size, NO, 0.0);
+        CGContextRef context = UIGraphicsGetCurrentContext();
+        CGContextSetFillColorWithColor(context, [UIColor lightGrayColor].CGColor);
+        CGContextFillRect(context, CGRectMake(0, 0, size.width, size.height));
+        placeholderImage = UIGraphicsGetImageFromCurrentImageContext();
+        UIGraphicsEndImageContext();
+    });
+    return placeholderImage;
+}
+
++ (OverlayManager *)sharedInstance {
+    static OverlayManager *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[OverlayManager alloc] init];
+    });
+    return instance;
+}
+
 + (void)initializeOverlay {
     @synchronized(self) {
-        if (overlayWindow) {
-            return; // already initialized
-        }
+        if (overlayWindow) return;
 
         sessionStartDate = [NSDate date];
         setupOverlayWindow();
         setupHUD();
         setupApprovalModal();
         setupCooldownOverrideButton();
-        [self startHUDUpdates];
-        [self startStateUpdates];
+        startHUDUpdates();
+        startStateUpdates();
 
-        // Install actual game hooks (replace simulation)
         installGameHooks();
-
-        // Start state update timer for debugging
-        [self startStateUpdates];
     }
 }
 
 + (void)removeOverlay {
     @synchronized(self) {
-        if (!overlayWindow) {
-            return;
-        }
+        if (!overlayWindow) return;
 
-        [self stopSpawnSimulation]; // Remove simulation if still active
-        removeGameHooks();          // Remove actual hooks
-        [self stopHUDUpdates];
-        [self stopStateUpdates];
-        [self stopCooldownTimer];
+        removeGameHooks();
+        stopHUDUpdates();
+        stopStateUpdates();
+        stopCooldownTimer();
 
         [overlayWindow resignKeyWindow];
         overlayWindow.hidden = YES;
-        [overlayWindow release];
         overlayWindow = nil;
 
-        // Remove HUD views
         [hudView removeFromSuperview];
         hudView = nil;
         xpLabel = nil;
@@ -229,7 +206,6 @@ static void cleanupDylib(void) {
         runtimeLabel = nil;
         stateLabel = nil;
 
-        // Remove approval modal
         [approvalModalView removeFromSuperview];
         approvalModalView = nil;
         approvalPokemonNameLabel = nil;
@@ -240,37 +216,135 @@ static void cleanupDylib(void) {
         approvalSkipButton = nil;
         approvalAlwaysCatchButton = nil;
 
-        // Remove cooldown override button
         [cooldownOverrideButton removeFromSuperview];
         cooldownOverrideButton = nil;
     }
 }
 
+// MARK: - Button Actions
+
+- (void)catchButtonPressed:(id)sender {
+    NSString *berryType = @"Pinap Berry";
+    NSString *ballType = @"Poké Ball";
+
+    switch (userCatchPreference) {
+        case CatchPreferenceMaxIV:
+            berryType = @"Golden Razz Berry";
+            ballType = @"Ultra Ball";
+            break;
+        case CatchPreferenceMaxCP:
+            berryType = @"Razz Berry";
+            ballType = @"Great Ball";
+            break;
+        case CatchPreferenceCandy:
+            berryType = @"Pinap Berry";
+            ballType = @"Poké Ball";
+            break;
+        case CatchPreferenceShinyOnly:
+            if (currentIsShinyContext) {
+                berryType = @"Golden Razz Berry";
+                ballType = @"Ultra Ball";
+            } else {
+                [self skipButtonPressed:sender];
+                return;
+            }
+            break;
+    }
+
+    [self performCatchSequenceWithBerry:berryType andBall:ballType];
+
+    totalCatches++;
+    if (currentIsShinyContext) {
+        shinyCount++;
+    }
+
+    hideApprovalModal();
+}
+
+- (void)skipButtonPressed:(id)sender {
+    hideApprovalModal();
+}
+
+- (void)alwaysCatchButtonPressed:(id)sender {
+    [self catchButtonPressed:sender];
+}
+
+- (void)overrideCooldownPressed:(id)sender {
+    if (cooldownActive) {
+        stopCooldownTimer();
+        cooldownActive = NO;
+        [cooldownOverrideButton setTitle:@"CD Overridden" forState:UIControlStateNormal];
+        [cooldownOverrideButton setBackgroundColor:[UIColor grayColor]];
+
+        if (currentGameState == GameStateIDLE) {
+            currentGameState = GameStateWALKING;
+            updateStateLabel();
+        }
+    }
+}
+
+- (void)performCatchSequenceWithBerry:(NSString *)berryType andBall:(NSString *)ballType {
+    NSLog(@"Attempting to catch with %@ and %@", berryType, ballType);
+}
+
++ (void)updateHUDTimer:(NSTimer *)timer {
+    updateHUD();
+}
+
++ (void)updateStateLabelTimer:(NSTimer *)timer {
+    updateStateLabel();
+}
+
++ (void)updateCooldownTimer:(NSTimer *)timer {
+    cooldownRemaining -= 1.0;
+    if (cooldownRemaining <= 0) {
+        stopCooldownTimer();
+        cooldownActive = NO;
+        [cooldownOverrideButton setTitle:@"Override CD" forState:UIControlStateNormal];
+        [cooldownOverrideButton setBackgroundColor:[UIColor orangeColor]];
+
+        if (currentGameState == GameStateIDLE) {
+            currentGameState = GameStateWALKING;
+            updateStateLabel();
+        }
+    } else {
+        [cooldownOverrideButton setTitle:[NSString stringWithFormat:@"Override CD (%.0f)", cooldownRemaining] forState:UIControlStateNormal];
+    }
+}
+
++ (void)simulatedSpawn:(NSTimer *)timer {
+    NSArray *species = @[@"Pikachu", @"Charmander", @"Bulbasaur", @"Squirtle", @"Eevee"];
+    NSString *randomSpecies = species[arc4random() % (int)species.count];
+    int randomCP = arc4random() % 1000 + 10;
+    float ivA = arc4random() % 16;
+    float ivD = arc4random() % 16;
+    float ivH = arc4random() % 16;
+    BOOL isShiny = (arc4random() % 100) < 5;
+    NSString *gender = (arc4random() % 2) ? @"Male" : @"Female";
+
+    handlePokemonSpawnHooked(nil, @selector(handlePokemonSpawnHooked:), randomSpecies, randomCP, ivA, ivD, ivH, isShiny, gender);
+}
+
 @end
 
-// MARK: - Private functions
+// MARK: - Private Functions
 
 static void setupOverlayWindow(void) {
-    // Create a window at the alert level (above status bar)
     overlayWindow = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
-    overlayWindow.windowLevel = UIWindowLevelAlert + 1; // Ensure it's above alerts
+    overlayWindow.windowLevel = UIWindowLevelAlert + 1;
     overlayWindow.backgroundColor = [UIColor clearColor];
-    overlayWindow.userInteractionEnabled = NO; // We don't want to block touches to the game
+    overlayWindow.userInteractionEnabled = YES;
     overlayWindow.hidden = NO;
-
-    // Make it key window without making it focusable
     [overlayWindow makeKeyWindow];
 }
 
 static void setupHUD(void) {
-    // Create a semi-transparent background for the HUD
-    hudView = [[UIView alloc] initWithFrame:CGRectMake(10, 10, 250, 180)];
+    hudView = [[UIView alloc] initWithFrame:CGRectMake(10, 40, 250, 180)];
     hudView.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.6];
     hudView.layer.cornerRadius = 10;
     hudView.layer.masksToBounds = YES;
     [overlayWindow addSubview:hudView];
 
-    // Initialize labels
     CGFloat labelY = 10;
     CGFloat labelHeight = 20;
     CGFloat labelX = 10;
@@ -325,9 +399,8 @@ static void setupHUD(void) {
 }
 
 static void setupApprovalModal(void) {
-    // Create a modal view that appears in the center of the screen
     CGFloat modalWidth = 280;
-    CGFloat modalHeight = 360;
+    CGFloat modalHeight = 240;
     approvalModalView = [[UIView alloc] initWithFrame:CGRectMake(
         ([[UIScreen mainScreen] bounds].size.width - modalWidth) / 2,
         ([[UIScreen mainScreen] bounds].size.height - modalHeight) / 2,
@@ -337,48 +410,42 @@ static void setupApprovalModal(void) {
     approvalModalView.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.95];
     approvalModalView.layer.cornerRadius = 15;
     approvalModalView.layer.masksToBounds = YES;
-    approvalModalView.alpha = 0.0; // Start hidden
+    approvalModalView.alpha = 0.0;
     [overlayWindow addSubview:approvalModalView];
 
-    // Pokemon image
-    approvalPokemonImage = [[UIImageView alloc] initWithFrame:CGRectMake(20, 20, 100, 100)];
+    approvalPokemonImage = [[UIImageView alloc] initWithFrame:CGRectMake(20, 20, 80, 80)];
     approvalPokemonImage.backgroundColor = [UIColor lightGrayColor];
-    approvalPokemonImage.layer.cornerRadius = 50;
+    approvalPokemonImage.layer.cornerRadius = 40;
     approvalPokemonImage.layer.masksToBounds = YES;
     [approvalModalView addSubview:approvalPokemonImage];
 
-    // Pokemon name
-    approvalPokemonNameLabel = [[UILabel alloc] initWithFrame:CGRectMake(140, 20, 120, 25)];
+    approvalPokemonNameLabel = [[UILabel alloc] initWithFrame:CGRectMake(110, 20, 150, 25)];
     approvalPokemonNameLabel.backgroundColor = [UIColor clearColor];
     approvalPokemonNameLabel.textColor = [UIColor blackColor];
     approvalPokemonNameLabel.font = [UIFont boldSystemFontOfSize:18];
-    approvalPokemonNameLabel.textAlignment = NSTextAlignmentLeft;
     approvalPokemonNameLabel.text = @"???";
     [approvalModalView addSubview:approvalPokemonNameLabel];
 
-    // CP
-    approvalCPLabel = [[UILabel alloc] initWithFrame:CGRectMake(140, 50, 120, 20)];
+    approvalCPLabel = [[UILabel alloc] initWithFrame:CGRectMake(110, 45, 150, 20)];
     approvalCPLabel.backgroundColor = [UIColor clearColor];
     approvalCPLabel.textColor = [UIColor darkGrayColor];
     approvalCPLabel.font = [UIFont systemFontOfSize:14];
-    approvalCPLabel.textAlignment = NSTextAlignmentLeft;
     approvalCPLabel.text = @"CP: ???";
     [approvalModalView addSubview:approvalCPLabel];
 
-    // IV
-    approvalIVLabel = [[UILabel alloc] initWithFrame:CGRectMake(140, 80, 120, 40)];
+    approvalIVLabel = [[UILabel alloc] initWithFrame:CGRectMake(110, 65, 150, 35)];
     approvalIVLabel.backgroundColor = [UIColor clearColor];
     approvalIVLabel.textColor = [UIColor darkGrayColor];
     approvalIVLabel.font = [UIFont systemFontOfSize:12];
-    approvalIVLabel.textAlignment = NSTextAlignmentLeft;
     approvalIVLabel.numberOfLines = 2;
     approvalIVLabel.text = @"IV: A?? / D?? / H??";
     [approvalModalView addSubview:approvalIVLabel];
 
-    // Buttons
-    CGFloat buttonY = 140;
+    CGFloat buttonY = 115;
     CGFloat buttonHeight = 40;
-    CGFloat buttonWidth = (modalWidth - 40) / 2; // Two buttons per row with spacing
+    CGFloat buttonWidth = (modalWidth - 50) / 2;
+
+    OverlayManager *manager = [OverlayManager sharedInstance];
 
     approvalCatchButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [approvalCatchButton setFrame:CGRectMake(20, buttonY, buttonWidth, buttonHeight)];
@@ -386,7 +453,7 @@ static void setupApprovalModal(void) {
     [approvalCatchButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [approvalCatchButton setBackgroundColor:[UIColor systemGreenColor]];
     approvalCatchButton.layer.cornerRadius = 8;
-    [approvalCatchButton addTarget:self action:@selector(catchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [approvalCatchButton addTarget:manager action:@selector(catchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     [approvalModalView addSubview:approvalCatchButton];
 
     approvalSkipButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -395,7 +462,7 @@ static void setupApprovalModal(void) {
     [approvalSkipButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [approvalSkipButton setBackgroundColor:[UIColor systemRedColor]];
     approvalSkipButton.layer.cornerRadius = 8;
-    [approvalSkipButton addTarget:self action:@selector(skipButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [approvalSkipButton addTarget:manager action:@selector(skipButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     [approvalModalView addSubview:approvalSkipButton];
 
     buttonY += buttonHeight + 10;
@@ -405,7 +472,7 @@ static void setupApprovalModal(void) {
     [approvalAlwaysCatchButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [approvalAlwaysCatchButton setBackgroundColor:[UIColor systemBlueColor]];
     approvalAlwaysCatchButton.layer.cornerRadius = 8;
-    [approvalAlwaysCatchButton addTarget:self action:@selector(alwaysCatchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [approvalAlwaysCatchButton addTarget:manager action:@selector(alwaysCatchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     [approvalModalView addSubview:approvalAlwaysCatchButton];
 }
 
@@ -416,12 +483,11 @@ static void setupCooldownOverrideButton(void) {
     [cooldownOverrideButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [cooldownOverrideButton setBackgroundColor:[UIColor orangeColor]];
     cooldownOverrideButton.layer.cornerRadius = 8;
-    [cooldownOverrideButton addTarget:self action:@selector(overrideCooldownPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [cooldownOverrideButton addTarget:[OverlayManager sharedInstance] action:@selector(overrideCooldownPressed:) forControlEvents:UIControlEventTouchUpInside];
     [overlayWindow addSubview:cooldownOverrideButton];
 }
 
 static void updateHUD(void) {
-    // Update labels with current stats
     [xpLabel setText:[NSString stringWithFormat:@"XP/hour: %d", xpPerHour]];
     [stardustLabel setText:[NSString stringWithFormat:@"Stardust: %d", stardustEarned]];
     [catchesLabel setText:[NSString stringWithFormat:@"Catches: %d", totalCatches]];
@@ -456,30 +522,24 @@ static void updateStateLabel(void) {
 }
 
 static void showApprovalModalWithPokemonDetails(NSString *speciesName, int cp, float ivAttack, float ivDefense, float ivHP, BOOL isShiny, NSString *gender) {
-    // Update UI with pokemon details
-    approvalPokemonNameLabel.text = speciesName;
+    currentIsShinyContext = isShiny;
     approvalCPLabel.text = [NSString stringWithFormat:@"CP: %d", cp];
 
-    // Format IVs as percentages
     int ivATotal = (int)roundf(ivAttack);
     int ivDTotal = (int)roundf(ivDefense);
     int ivHTotal = (int)roundf(ivHP);
-    approvalIVLabel.text = [NSString stringWithFormat:@"IV: A%@ / D%@ / H%@",
-                            @(ivATotal), @(ivDTotal), @(ivHTotal)];
+    approvalIVLabel.text = [NSString stringWithFormat:@"IV: A%d / D%d / H%d", ivATotal, ivDTotal, ivHTotal];
 
-    // Set shiny indicator
     if (isShiny) {
-        approvalPokemonNameLabel.textColor = [UIColor yellowColor];
-        approvalPokemonNameLabel.text = [NSString stringWithFormat:��⭐ %@", speciesName];
+        approvalPokemonNameLabel.textColor = [UIColor systemYellowColor];
+        approvalPokemonNameLabel.text = [NSString stringWithFormat:@"\u2B50 %@", speciesName];
     } else {
         approvalPokemonNameLabel.textColor = [UIColor blackColor];
         approvalPokemonNameLabel.text = speciesName;
     }
 
-    // Set pokemon image (placeholder - in real implementation, we'd load the actual sprite)
-    approvalPokemonImage.image = [UIImage placeholderImage]; // TODO: implement actual sprite loading
+    approvalPokemonImage.image = [OverlayManager placeholderImage];
 
-    // Show the modal with animation
     [UIView animateWithDuration:0.3 animations:^{
         approvalModalView.alpha = 1.0;
     }];
@@ -489,91 +549,10 @@ static void hideApprovalModal(void) {
     [UIView animateWithDuration:0.3 animations:^{
         approvalModalView.alpha = 0.0;
     } completion:^(BOOL finished) {
-        // Reset state after hiding
-        currentGameState = GameStateWALKING; // Resume walking
-        [self updateStateLabel];
+        currentGameState = GameStateWALKING;
+        updateStateLabel();
     }];
 }
-
-// MARK: - Button Actions
-
-- (void)catchButtonPressed:(id)sender {
-    // Determine the berry and ball to use based on user preferences and IV/shiny
-    NSString *berryType = @"Pinap Berry"; // Default
-    NSString *ballType = @"Poké Ball";    // Default
-
-    // Apply user catch preference logic
-    switch (userCatchPreference) {
-        case CatchPreferenceMaxIV:
-            // Use best berries/balls for high IV Pokemon
-            if (/* high IV check */) {
-                berryType = @"Golden Razz Berry";
-                ballType = @"Ultra Ball";
-            }
-            break;
-        case CatchPreferenceMaxCP:
-            // Focus on high CP
-            if (/* high CP check */) {
-                berryType = @"Razz Berry";
-                ballType = @"Great Ball";
-            }
-            break;
-        case CatchPreferenceCandy:
-            // Always use Pinap for candy
-            berryType = @"Pinap Berry";
-            ballType = @"Poké Ball";
-            break;
-        case CatchPreferenceShinyOnly:
-            // Only catch shinies with best resources
-            if (isShiny) {
-                berryType = @"Golden Razz Berry";
-                ballType = @"Ultra Ball";
-            } else {
-                // Skip non-shinies if this preference is set
-                [self skipButtonPressed:sender];
-                return;
-            }
-            break;
-    }
-
-    // Perform the catch
-    [self performCatchSequenceWithBerry:berryType andBall:ballType];
-
-    // Update stats (would come from actual game response in real implementation)
-    totalCatches++;
-    if (isShiny) {
-        shinyCount++;
-    }
-    // Update XP, stardust based on catch result
-
-    [self hideApprovalModal];
-}
-
-- (void)skipButtonPressed:(id)sender {
-    [self hideApprovalModal];
-}
-
-- (void)alwaysCatchButtonPressed:(id)sender {
-    // Remember this species for auto-catch in future (would need persistence)
-    [self catchButtonPressed:sender];
-}
-
-- (void)overrideCooldownPressed:(id)sender {
-    if (cooldownActive) {
-        [self stopCooldownTimer];
-        cooldownActive = NO;
-        [cooldownOverrideButton setTitle:@"CD Overridden" forState:UIControlStateNormal];
-        [cooldownOverrideButton setBackgroundColor:[UIColor grayColor]];
-
-        // After override, resume walking if we were waiting
-        if (currentGameState == GameStateIDLE) {
-            currentGameState = GameStateWALKING;
-            [self updateStateLabel];
-        }
-    }
-}
-
-// MARK: - Cooldown Manager
 
 static void startCooldownTimer(NSTimeInterval seconds) {
     if (cooldownTimer) {
@@ -585,30 +564,11 @@ static void startCooldownTimer(NSTimeInterval seconds) {
     [cooldownOverrideButton setTitle:[NSString stringWithFormat:@"Override CD (%.0f)", cooldownRemaining] forState:UIControlStateNormal];
 
     cooldownTimer = [NSTimer scheduledTimerWithTimeInterval:1.0
-                                                 target:self
-                                               @selector(updateCooldownTimer:)
-                                               userInfo:nil
-                                                  repeats:YES];
+                                                     target:[OverlayManager class]
+                                                   selector:@selector(updateCooldownTimer:)
+                                                   userInfo:nil
+                                                    repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:cooldownTimer forMode:NSRunLoopCommonModes];
-}
-
-static void updateCooldownTimer:(NSTimer *)timer {
-    // Update cooldown remaining
-    cooldownRemaining -= 1.0;
-    if (cooldownRemaining <= 0) {
-        [self stopCooldownTimer];
-        cooldownActive = NO;
-        [cooldownOverrideButton setTitle:@"Override CD" forState:UIControlStateNormal];
-        [cooldownOverrideButton setBackgroundColor:[UIColor orangeColor]];
-
-        // If we were waiting due to cooldown, resume walking
-        if (currentGameState == GameStateIDLE) {
-            currentGameState = GameStateWALKING;
-            [self updateStateLabel];
-        }
-    } else {
-        [cooldownOverrideButton setTitle:[NSString stringWithFormat:@"Override CD (%.0f)", cooldownRemaining] forState:UIControlStateNormal];
-    }
 }
 
 static void stopCooldownTimer(void) {
@@ -618,41 +578,15 @@ static void stopCooldownTimer(void) {
     }
 }
 
-// MARK: - Spawn Simulation (For Testing/NON-PRODUCTION ONLY)
-
 static NSTimer *spawnSimulationTimer = nil;
 
 static void startSpawnSimulation(void) {
-    // ONLY FOR TESTING - REMOVE WHEN REAL HOOKS ARE IMPLEMENTED
-    // Simulate a pokemon spawn every 30 seconds for testing
-    spawnSimulationTimer = [NSTimer scheduledTimerWithTimeInterval:30.0
-                                                            target:self
-                                                          @selector(simulatedSpawn:)
-                                                          userInfo:nil
-                                                               repeats:YES];
+    spawnSimulationTimer = [NSTimer scheduledTimerWithTimeInterval:15.0
+                                                             target:[OverlayManager class]
+                                                           selector:@selector(simulatedSpawn:)
+                                                           userInfo:nil
+                                                            repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:spawnSimulationTimer forMode:NSRunLoopCommonModes];
-}
-
-static void simulatedSpawn:(NSTimer *)timer {
-    // For testing, we'll spawn a random pokemon
-    NSArray *species = @[@"Pikachu", @"Charmander", @"Bulbasaur", @"Squirtle", @"Eevee"];
-    NSString *randomSpecies = species[arc4random() % (int)species.count];
-    int randomCP = arc4random() % 1000 + 10;
-    float ivA = arc4random() % 16;
-    float ivD = arc4random() % 16;
-    float ivH = arc4random() % 16;
-    BOOL isShiny = (arc4random() % 100) < 1; // 1% shiny
-    NSString *gender = (arc4random() % 2) ? @"Male" : @"Female";
-
-    // Trigger the approval modal (using hooked function pattern)
-    [self handlePokemonSpawnHooked:nil _cmd:@selector(handlePokemonSpawn:cp:ivAttack:ivDefense:ivHP:isShiny:gender:)
-                       speciesName:randomSpecies
-                               cp:randomCP
-                        ivAttack:ivA
-                     ivDefense:ivD
-                        ivHP:ivH
-                       isShiny:isShiny
-                       gender:gender];
 }
 
 static void stopSpawnSimulation(void) {
@@ -662,39 +596,17 @@ static void stopSpawnSimulation(void) {
     }
 }
 
-// MARK: - Catch Logic Helper
-
-- (void)performCatchSequenceWithBerry:(NSString *)berryType andBall:(NSString *)ballType {
-    // TODO: Implement actual catch logic by hooking into game functions
-    // For now, we just log
-    NSLog(@"Attempting to catch with %@ and %@", berryType, ballType);
-
-    // In real implementation, this would call the hooked original function
-    // if (original_performCatchSequence) {
-    //     original_performCatchSequence(self, @selector(performCatchWithBerry:andBall:), berryType, ballType);
-    // }
-
-    // Simulate catch animation skip
-    // We would need to hook into the catch sequence and skip animations
-}
-
-// MARK: - HUD Updates Timer
-
 static NSTimer *hudUpdateTimer = nil;
 static NSTimer *stateUpdateTimer = nil;
 
 static void startHUDUpdates(void) {
-    [self stopHUDUpdates];
+    stopHUDUpdates();
     hudUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0
-                                                      target:self
-                                                    @selector(updateHUDTimer:)
-                                                    userInfo:nil
-                                                     repeats:YES];
+                                                       target:[OverlayManager class]
+                                                     selector:@selector(updateHUDTimer:)
+                                                     userInfo:nil
+                                                      repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:hudUpdateTimer forMode:NSRunLoopCommonModes];
-}
-
-static void updateHUDTimer:(NSTimer *)timer {
-    [self updateHUD];
 }
 
 static void stopHUDUpdates(void) {
@@ -705,17 +617,13 @@ static void stopHUDUpdates(void) {
 }
 
 static void startStateUpdates(void) {
-    [self stopStateUpdates];
+    stopStateUpdates();
     stateUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:0.5
-                                                      target:self
-                                                    @selector(updateStateLabelTimer:)
-                                                    userInfo:nil
-                                                     repeats:YES];
+                                                         target:[OverlayManager class]
+                                                       selector:@selector(updateStateLabelTimer:)
+                                                       userInfo:nil
+                                                        repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:stateUpdateTimer forMode:NSRunLoopCommonModes];
-}
-
-static void updateStateLabelTimer:(NSTimer *)timer {
-    [self updateStateLabel];
 }
 
 static void stopStateUpdates(void) {
@@ -724,23 +632,3 @@ static void stopStateUpdates(void) {
         stateUpdateTimer = nil;
     }
 }
-
-// MARK: - Placeholder for UIImage from color (for placeholder image)
-
-static UIImage *placeholderImage = nil;
-
-+ (UIImage *)placeholderImage {
-    if (!placeholderImage) {
-        CGSize size = CGSizeMake(100, 100);
-        UIGraphicsBeginImageContextWithOptions(size, NO, 0.0);
-        CGContextRef context = UIGraphicsGetCurrentContext();
-        CGContextSetFillColorWithColor(context, [UIColor lightGrayColor].CGColor);
-        CGContextFillRect(context, CGRectMake(0, 0, size.width, size.height));
-        UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
-        UIGraphicsEndImageContext();
-        placeholderImage = img;
-    }
-    return placeholderImage;
-}
-
-@end

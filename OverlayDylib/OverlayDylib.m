@@ -159,6 +159,15 @@ static void cleanupDylib(void) {
     return placeholderImage;
 }
 
++ (OverlayManager *)sharedInstance {
+    static OverlayManager *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[OverlayManager alloc] init];
+    });
+    return instance;
+}
+
 + (void)initializeOverlay {
     @synchronized(self) {
         if (overlayWindow) return;
@@ -436,7 +445,7 @@ static void setupApprovalModal(void) {
     CGFloat buttonHeight = 40;
     CGFloat buttonWidth = (modalWidth - 50) / 2;
 
-    id targetInstance = [OverlayManager new];
+    OverlayManager *manager = [OverlayManager sharedInstance];
 
     approvalCatchButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [approvalCatchButton setFrame:CGRectMake(20, buttonY, buttonWidth, buttonHeight)];
@@ -444,7 +453,7 @@ static void setupApprovalModal(void) {
     [approvalCatchButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [approvalCatchButton setBackgroundColor:[UIColor systemGreenColor]];
     approvalCatchButton.layer.cornerRadius = 8;
-    [approvalCatchButton addTarget:targetInstance action:@selector(catchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [approvalCatchButton addTarget:manager action:@selector(catchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     [approvalModalView addSubview:approvalCatchButton];
 
     approvalSkipButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -453,7 +462,7 @@ static void setupApprovalModal(void) {
     [approvalSkipButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [approvalSkipButton setBackgroundColor:[UIColor systemRedColor]];
     approvalSkipButton.layer.cornerRadius = 8;
-    [approvalSkipButton addTarget:targetInstance action:@selector(skipButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [approvalSkipButton addTarget:manager action:@selector(skipButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     [approvalModalView addSubview:approvalSkipButton];
 
     buttonY += buttonHeight + 10;
@@ -463,7 +472,7 @@ static void setupApprovalModal(void) {
     [approvalAlwaysCatchButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [approvalAlwaysCatchButton setBackgroundColor:[UIColor systemBlueColor]];
     approvalAlwaysCatchButton.layer.cornerRadius = 8;
-    [approvalAlwaysCatchButton addTarget:targetInstance action:@selector(alwaysCatchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [approvalAlwaysCatchButton addTarget:manager action:@selector(alwaysCatchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     [approvalModalView addSubview:approvalAlwaysCatchButton];
 }
 
@@ -474,7 +483,7 @@ static void setupCooldownOverrideButton(void) {
     [cooldownOverrideButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [cooldownOverrideButton setBackgroundColor:[UIColor orangeColor]];
     cooldownOverrideButton.layer.cornerRadius = 8;
-    [cooldownOverrideButton addTarget:[OverlayManager new] action:@selector(overrideCooldownPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [cooldownOverrideButton addTarget:[OverlayManager sharedInstance] action:@selector(overrideCooldownPressed:) forControlEvents:UIControlEventTouchUpInside];
     [overlayWindow addSubview:cooldownOverrideButton];
 }
 
@@ -523,7 +532,7 @@ static void showApprovalModalWithPokemonDetails(NSString *speciesName, int cp, f
 
     if (isShiny) {
         approvalPokemonNameLabel.textColor = [UIColor systemYellowColor];
-        approvalPokemonNameLabel.text = [NSString stringWithFormat:@"⭐ %@", speciesName];
+        approvalPokemonNameLabel.text = [NSString stringWithFormat:@"\u2B50 %@", speciesName];
     } else {
         approvalPokemonNameLabel.textColor = [UIColor blackColor];
         approvalPokemonNameLabel.text = speciesName;
