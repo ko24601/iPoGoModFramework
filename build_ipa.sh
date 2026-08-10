@@ -97,23 +97,20 @@ else
     exit 1
 fi
 
-# Step 4: Optionally update bundle identifier (Only runs if a suffix is explicitly provided)
-INFO_PLIST="$APP_DIR/Info.plist"
-if [[ -n "$BUNDLE_ID_SUFFIX" ]] && [[ -f "$INFO_PLIST" ]]; then
-    echo "Updating bundle identifier in Info.plist..."
-    if command -v /usr/libexec/PlistBuddy &> /dev/null; then
-        CURRENT_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$INFO_PLIST" 2>/dev/null || echo "")
-        if [[ -n "$CURRENT_BUNDLE_ID" ]]; then
-            NEW_BUNDLE_ID="${CURRENT_BUNDLE_ID}.${BUNDLE_ID_SUFFIX}"
-            /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $NEW_BUNDLE_ID" "$INFO_PLIST"
-            echo "Changed bundle identifier from $CURRENT_BUNDLE_ID to $NEW_BUNDLE_ID"
-        fi
-    fi
-else
-    echo "Keeping original bundle identifier."
+# Step 4: Remove extensions/plugins that cause bundle ID validation conflicts when sideloading with original ID
+PLUGINS_DIR="$APP_DIR/PlugIns"
+if [[ -d "$PLUGINS_DIR" ]]; then
+    echo "Removing app extensions to prevent sideloading ID conflicts..."
+    rm -rf "$PLUGINS_DIR"
 fi
 
-# Step 5: Codesigning (Optional)
+# Step 5: Keep original bundle identifier
+INFO_PLIST="$APP_DIR/Info.plist"
+if [[ -f "$INFO_PLIST" ]]; then
+    echo "Keeping original bundle identifier: $(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$INFO_PLIST" 2>/dev/null || echo "")"
+fi
+
+# Step 6: Codesigning (Optional)
 if [[ -n "$CODESIGN_IDENTITY" ]]; then
     echo "Signing with identity: $CODESIGN_IDENTITY"
     codesign -s "$CODESIGN_IDENTITY" -f --deep "$APP_DIR"
@@ -122,7 +119,7 @@ else
     echo "Warning: No codesign identity provided. Skipping signing."
 fi
 
-# Step 6: Repack the IPA and move to working directory
+# Step 7: Repack the IPA and move to working directory
 echo "Repacking IPA..."
 cd "$WORK_DIR"
 zip -qr "$OUTPUT_IPA" Payload/

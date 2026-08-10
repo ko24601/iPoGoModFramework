@@ -9,7 +9,7 @@ workflows:
     environment:
       xcode: latest
       vars:
-        BUNDLE_ID_SUFFIX: "mod"
+        BUNDLE_ID_SUFFIX: ""
         OUTPUT_IPA_NAME: "iPoGoMod.ipa"
     scripts:
       - name: Prepare build environment
